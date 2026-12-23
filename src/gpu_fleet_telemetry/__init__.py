@@ -22,6 +22,7 @@ from .models import (
     TelemetrySample,
 )
 from .monitor import FleetMonitor
+from .report import FleetReport, build_fleet_report
 
 __version__ = "0.1.0"
 
@@ -34,6 +35,8 @@ __all__ = [
     "FleetConfig",
     "FleetDataset",
     "FleetMonitor",
+    "FleetReport",
+    "build_fleet_report",
     "GpuHealth",
     "PlantedFault",
     "ReasonCode",

@@ -67,6 +67,9 @@ Limitations.
 - **Streaming monitor** — bounded per-GPU windows, alert deduplication with
   a 60-minute cooldown per (GPU, reason), and severity escalations that
   bypass the cooldown.
+- **Fleet report export** — `build_fleet_report` freezes health, drain
+  list, and alerts into one snapshot rendered as JSON (dashboards/CI),
+  Markdown (ops summary), or CSV (one row per GPU, worst first).
 
 ## Architecture
 
@@ -89,7 +92,8 @@ src/gpu_fleet_telemetry/
   evaluation.py  planted-fault metrics (lead time, false-alert rate, ...)
   cli.py         gpu-fleet-monitor demo|evaluate
   stats.py       mean/median/percentile/least-squares slope (no numpy)
-tests/           57 tests: generator, detectors, health/monitor, evaluation/CLI
+  report.py      fleet health snapshot -> JSON / Markdown / CSV
+tests/           64 tests: generator, detectors, health/monitor, evaluation/CLI, report
 examples/        quickstart.py, evaluate_fleet.py
 ```
 
@@ -102,7 +106,7 @@ git clone https://github.com/shashank-builds-ai/gpu-fleet-telemetry-monitor.git
 cd gpu-fleet-telemetry-monitor
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                              # 57 passed
+pytest                              # 64 passed
 gpu-fleet-monitor evaluate --seed 42
 gpu-fleet-monitor demo --seed 42 --top 8
 python examples/quickstart.py
@@ -137,6 +141,33 @@ monitor = FleetMonitor()
 alerts = monitor.ingest_many(dataset.samples)
 for health in monitor.drain_list():          # worst first
     print(health.gpu_id, health.score, health.recommendation, health.reason_codes)
+```
+
+## Fleet health report export
+
+`build_fleet_report(monitor)` freezes the monitor's current state —
+per-GPU health/recommendations, drain list, alert counts by reason and
+severity — into an immutable snapshot with three renderings:
+`to_json()` for dashboards/CI, `to_markdown()` for an ops summary, and
+`to_csv()` (one row per GPU, worst first) for spreadsheets/ticketing.
+An empty monitor yields a well-formed empty report instead of raising,
+and every rendering labels the data synthetic.
+
+```python
+from gpu_fleet_telemetry import (
+    FleetConfig, FleetMonitor, SyntheticFleetGenerator, build_fleet_report,
+)
+
+generator = SyntheticFleetGenerator(
+    FleetConfig(num_gpus=16, duration_min=180, seed=7))
+monitor = FleetMonitor()
+monitor.ingest_many(generator.generate(generator.plant_faults(4)).samples)
+
+report = build_fleet_report(monitor)
+print(report.drain_list)   # ('gpu-014', 'gpu-004', 'gpu-009', 'gpu-012')
+print(report.to_markdown())
+open("fleet-report.json", "w").write(report.to_json())
+open("fleet.csv", "w").write(report.to_csv())
 ```
 
 ## Limitations
